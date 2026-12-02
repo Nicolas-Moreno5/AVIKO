@@ -20,6 +20,12 @@ class RevisionService {
         return { horarios: [], semana: null, pedida: semana };
     }
 
+    // Horarios libres de un día que el cliente escribió.
+    async enDia(servicioId, clienteId, dia) {
+        await this._verificar(servicioId, clienteId);
+        return this.disponibilidadService.obtenerHorariosLibres(dia, dia);
+    }
+
     async programar(servicioId, clienteId, { tecnicoId, fechaHora }) {
         try {
             const r = await enTransaccion(this.pool, async (cx) => {

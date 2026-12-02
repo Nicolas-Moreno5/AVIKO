@@ -80,6 +80,7 @@ function crearRutas({ servicios: s, flujos, acceso, reloj = ahoraBogota }) {
         if (typeof req.body?.requiere !== 'boolean') throw new ErrorNegocio('DATO_INVALIDO', 'Indica si requiere revisión.');
         const servicio = await s.servicioService.marcarRequiereRevision(entero(req.params.id), req.body.requiere);
         if (!servicio) throw new ErrorNegocio('NO_EXISTE', 'No encontré ese servicio.');
+        await flujos.alRequerirRevision(servicio);
         res.json({ servicio: paraPanel(servicio) });
     });
 

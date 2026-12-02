@@ -147,7 +147,8 @@ test('CA-0501-1 y CA-0503-1: si el cliente está conectado le llega de inmediato
     assert.ok(u.sesion().mensajes.some((x) => /Guardar y sellar/.test(x.texto))); // también lo ve admin.html
     await pasar(s.id, 'En proceso');
     assert.equal((await pasar(s.id, 'Finalizada')).datos.envio, 'enviado');
-    assert.match(u.recibidos.at(-1), /1\. Ventilar el área de 2 a 4 horas/);
+    assert.match(u.recibidos.at(-2), /1\. Ventilar el área de 2 a 4 horas/);
+    assert.match(u.recibidos.at(-1), /¿Cómo calificas/);
     assert.deepEqual((await m.envioSeguimientoDAO.listar(s.id)).map((e) => [e.tipo, e.origen]), [[PREVIAS, 'automatico'], [POSTERIORES, 'automatico']]);
     assert.deepEqual(ajeno.recibidos, []); // a otros clientes no les llega nada
 });

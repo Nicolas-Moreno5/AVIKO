@@ -91,12 +91,12 @@ class FlujoSolicitud {
 
         if (esPregunta(mensaje)) {
             const ia = await ctx.leer();
-            if (['consulta_informativa', 'consultar_estado'].includes(ia.intencion)) return { cambioDeTema: true };
+            if (['consulta_informativa', 'consultar_estado'].includes(ia.intencion)) return { cambioDeTema: true, intencion: ia.intencion };
         }
         const texto = await this[`_en_${paso}`](ctx);
         if (texto) return { texto };
         await ctx.leer();
-        if (this._otroTema(ctx)) return { cambioDeTema: true };
+        if (this._otroTema(ctx)) return { cambioDeTema: true, intencion: ctx.ia.intencion };
         return { texto: await this._noEntendi(ctx) };
     }
 

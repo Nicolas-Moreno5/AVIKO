@@ -251,13 +251,13 @@ test('CA-0301-6: lo que no es pedir un servicio sigue al bot de siempre, sin cre
     assert.equal(await solicitudDe(u.c), undefined);
 });
 
-test('Cancelar en medio del proceso, y un síntoma urgente deja pasar al chat', async () => {
+test('Cancelar en medio del proceso, y un síntoma urgente va primero', async () => {
     const u = await chat.cliente();
     await u.dice('quiero cotizar');
     assert.match(await u.dice('ya no quiero'), /cancelé tu solicitud/);
     const v = await chat.cliente();
     for (const t of ['quiero cotizar', 'Suba']) await v.dice(t);
-    assert.equal(await v.dice('mi hijo está vomitando'), null);
+    assert.match(await v.dice('mi hijo está vomitando'), /atención médica[\s\S]*quedó en pausa/);
     assert.equal((await solicitudDe(v.c)).direccion, null); // no se guardó como dirección
 });
 
