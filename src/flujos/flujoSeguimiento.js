@@ -55,15 +55,24 @@ const podriaSerIncidente = (t) => /\b(enferm\w*|urgencias|hospital|clinica|respi
 const pideRemedio = (t) => /\b(medicamento\w*|medicina\w*|remedio\w*|pastillas?|antidoto|suero|leche|que (le |les |me )?(doy|damos|tomo|toma|hago|hacemos|pongo|tiene|tengo)|es (grave|peligros[oa]|toxic[oa]|normal)|se va a (morir|curar))\b/.test(t);
 
 const PALABRA_NOTA = { uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5 };
-const NOTA = /^(?:(?:le|les|lo|un|una|con|doy|pongo|califico|calificacion|mi|es|de|seria|dar|quiero|yo|servicio|el|al|nota)\s+)*([1-5]|uno|una|dos|tres|cuatro|cinco)(?!\w|[.,]\d)(?:\s*(?:\/\s?5|de 5|sobre 5|estrellas?|puntos?))*(?:\s*[.,;:!-]+\s*|\s*$|\s+(?=(?:porque|pero|muy|el|la|fue|excelente|buen)\b))/;
-const OPINION = /\b(excelente|buen[oa]?s?|mal[oa]?s?|pesim[oa]|regular|genial|super|bien|mal|content[oa]|satisfech[oa]|encant\w+|horrible|terrible|recomiendo|molest[oa]|decepcion\w*|puntual\w*|amable\w*)\b/;
+const NOTA = /^(?:(?:le|les|lo|un|una|con|doy|pongo|califico|calificacion|mi|es|de|seria|dar|quiero|yo|servicio|el|al|nota)\s+)*([1-5]|uno|una|dos|tres|cuatro|cinco)(?!\w|[.,]\d)(?:\s*(?:\/\s?5|de 5|sobre 5|estrellas?|puntos?))*(?:\s*[.,;:!-]+\s*|\s*$|\s+(?!(?:a|o|y|e|u)\s+(?:\d|uno|dos|tres|cuatro|cinco)|(?:horas?|minutos?|dias?|semanas?|mes(?:es)?|veces|vez|tecnicos?|personas?|cucarachas?|ratas?|ratones|de|del|am|pm|[ap]\.? ?m)\b|[ap]\.\s?m))/;
+// La nota también puede ir al final: "llegaron tarde, un 2" o "muy malo 1".
+const NOTA_AL_FINAL = /^(.+?)[\s,.;:]+(?:(?:le|les|doy|pongo|con|un|una|nota|calificacion|mi|es|de)\s+)*([1-5])(?:\s*(?:\/\s?5|de 5|estrellas?|puntos?))?[.!]*$/;
+const OPINION = /\b(excelente|buen[oa]?s?|mal[oa]?s?|pesim[oa]|regular|genial|super|bien|mal|content[oa]|satisfech[oa]|encant\w+|horrible|terrible|recomiendo|molest[oa]|decepcion\w*|puntual\w*|amable\w*|demorad\w*|demoraron|groser\w*|sucio|incumpli\w*|(?:llegaron|llego|muy|horas?|minutos?) tarde)\b/;
+// Está dando un dato o agendando, no opinando.
+const ES_OTRO_DATO = /\b(lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|calle|carrera|cra|avenida|agend\w*|cita|visita|sol-?\d+)\b/;
 
 // { nota, comentario } si el mensaje empieza por una calificación válida.
 function leerNota(mensaje) {
     const t = normalizar(mensaje);
     const m = NOTA.exec(t);
-    if (!m) return null;
+    if (!m) {
+        const f = OPINION.test(t) && !ES_OTRO_DATO.test(t) && NOTA_AL_FINAL.exec(t);
+        return f ? { nota: Number(f[2]), comentario: mensaje.trim().split(/\s+/).slice(0, f[1].split(' ').length).join(' ').replace(/[,.;:]+$/, '') } : null;
+    }
+    if (ES_OTRO_DATO.test(t) && m[0].trim() === m[1]) return null;
     const resto = t.slice(m[0].length).trim();
+    if (esCortesia(resto)) return { nota: PALABRA_NOTA[m[1]] || Number(m[1]), comentario: null };
     // El comentario se toma del texto original, desde la primera palabra que sigue a la nota.
     const comentario = resto ? mensaje.trim().split(/\s+/).slice(-resto.split(' ').length).join(' ') : null;
     return { nota: PALABRA_NOTA[m[1]] || Number(m[1]), comentario };
@@ -492,7 +501,7 @@ class FlujoSeguimiento {
             const s = await this.servicioService.obtener(seg.servicioId);
             return { texto: await this._avisar(e, { referencia: s.numero, motivo: `pidió ayuda para programar la revisión de ${s.numero}.` }) };
         }
-        const opcion = /^(?:(?:la|el|opcion|numero|quiero|prefiero|mejor)\s+)*(\d{1,2})\.?$/.exec(t);
+        const opcion = /^(?:(?:la|el|opcion|numero|quiero|prefiero|mejor|si|ok|listo|dale|con)[,]?\s+)*(\d{1,2})[.!]*(?:[, ]+(?:por favor|porfa|porfavor|gracias|esta bien|me sirve|esa|ese))*[.!]*$/.exec(enNumero(t));
         if (opcion) {
             const elegida = seg.opciones[Number(opcion[1]) - 1];
             return elegida ? this._programar(e, seg, elegida) : { texto: `Elige una opción de 1 a ${seg.opciones.length}, o escribe "otra semana".` };
@@ -538,6 +547,10 @@ class FlujoSeguimiento {
         return { texto: error.message };
     }
 }
+
+// "la primera" es la opción 1.
+const ORDINALES = ['primer[ao]?', 'segund[ao]', 'tercer[ao]?', 'cuart[ao]', 'quint[ao]', 'sext[ao]', 'septim[ao]', 'octav[ao]'];
+const enNumero = (t) => ORDINALES.reduce((x, patron, i) => x.replace(new RegExp(`\\b${patron}( opcion)?\\b`), String(i + 1)), t);
 
 function sinRepetirHora(horarios) {
     const porHora = new Map();

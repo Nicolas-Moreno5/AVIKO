@@ -60,6 +60,12 @@ test('CA-0302-3: fuera de cobertura se detiene y queda Cancelada', async () => {
     assert.match(await u.dice('en Medellín'), /no llegamos a esa zona[\s\S]*Usaquén/);
     const s = await solicitudDe(u.c);
     assert.deepEqual([s.estado, s.motivo_cancelacion], ['Cancelada', 'fuera de cobertura']);
+    const w = await chat.cliente();
+    await w.dice('quiero cotizar');
+    m.ia.responder = () => JSON.stringify({ intencion: 'consulta_informativa' });
+    assert.match(await w.dice('barrio xyz'), /No reconozco ese lugar/); // un lugar suelto no se le pasa al bot de siempre
+    assert.match(await w.dice('candelaria'), /no llegamos a esa zona/);
+    m.ia.responder = null;
     const v = await chat.cliente({ ubicacion: 'usme', direccion: 'calle 71' });
     await v.dice('quiero cotizar');
     assert.match(await v.dice('sí'), /no llegamos/);

@@ -221,6 +221,17 @@ test('CA-0504-2: no pierde lo ya respondido', async () => {
     assert.match(await u.dice('9'), /entero de 1 a 5/);
     assert.match(await u.dice('le pongo un 4'), /Registré tu calificación \(4\)/);
     assert.equal((await valoracion(u)).comentario, 'excelente servicio, muy amables');
+    const casos = [['2 llegaron tarde', 2, 'llegaron tarde'], ['Llegaron tarde, un 2', 2, 'Llegaron tarde'], ['1 muy mal todo', 1, 'muy mal todo'], ['un 3 porque no avisaron', 3, 'porque no avisaron']];
+    for (const [texto, nota, comentario] of casos) {
+        const x = await recienFinalizado();
+        assert.match(await x.dice(texto), new RegExp(`Registré tu calificación \\(${nota}\\)`), texto);
+        assert.equal((await valoracion(x)).comentario, comentario);
+    }
+    const y = await recienFinalizado();
+    assert.match(await y.dice('2 horas tarde llegaron'), /Qué número le pones/); // no es la nota
+    assert.match(await y.dice('5 gracias'), /Registré tu calificación .5./); // ya tenía el comentario
+    assert.equal((await valoracion(y)).comentario, '2 horas tarde llegaron');
+    assert.match(await (await recienFinalizado()).dice('5 gracias'), /Anotado: 5/);
     const v = await recienFinalizado();
     await v.dice('4, llegaron puntuales');
     assert.deepEqual([(await valoracion(v)).calificacion, (await valoracion(v)).comentario], [4, 'llegaron puntuales']);
@@ -263,6 +274,7 @@ test('CA-0504-6: si habla de otra cosa, sigue el chat de siempre y un "2" suelto
     assert.equal((await valoracion(u)).estado, 'Pendiente');
     const v = await recienFinalizado();
     assert.equal(await v.dice('el lunes a las 9 con Laura'), null); // está agendando
+    for (const t of ['3 de la tarde el lunes', '2 ratas vi ayer', 'mejor el jueves 4', 'Calle 5 # 2-3']) assert.equal(await (await recienFinalizado()).dice(t), null, t);
 });
 
 test('Otra pestaña abierta no gasta el recordatorio', async () => {
@@ -328,7 +340,7 @@ test('CA-0505-1, 2, 4 y 5: ofrece, muestra horarios, elige y queda programada', 
     assert.match(r, /Horarios libres[\s\S]*1\. \S+ \d+ de diciembre de 2026/);
     assert.doesNotMatch(r, /domingo/);
     assert.match(await u.dice('99'), /Elige una opción de 1 a/);
-    assert.match(await u.dice('2'), /quedó programada[\s\S]*Control de Roedores[\s\S]*Fecha:[\s\S]*Dirección: Calle 1 # 2-3[\s\S]*Técnico:/);
+    assert.match(await u.dice('la segunda, por favor'), /quedó programada[\s\S]*Control de Roedores[\s\S]*Fecha:[\s\S]*Dirección: Calle 1 # 2-3[\s\S]*Técnico:/);
     const rev = await revisionDe(u);
     assert.deepEqual([rev.estado, rev.cliente_id, rev.servicio_id], ['Programada', u.c.id, u.s.id]);
     assert.ok(rev.fecha_hora > m.reloj.ahora);

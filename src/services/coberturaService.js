@@ -20,7 +20,7 @@ class CoberturaService {
         const halladas = zonas.filter((z) => contiene(t, normalizar(z.zona)));
         if (halladas.length === 1) return { resultado: 'cubierta', zona: halladas[0].zona };
         if (halladas.length > 1) return { resultado: 'ambigua', candidatas: halladas.map((z) => z.zona) };
-        if (FUERA.some((lugar) => contiene(t, lugar))) return { resultado: 'fuera' };
+        if (FUERA.some((lugar) => contiene(t, lugar) || t === lugar.replace(/^(la|los) /, ''))) return { resultado: 'fuera' };
         if (contiene(t, 'bogota') || contiene(t, 'cundinamarca')) return { resultado: 'ambigua', candidatas: [] };
         return { resultado: 'desconocida' };
     }

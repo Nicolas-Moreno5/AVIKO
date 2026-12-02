@@ -414,7 +414,9 @@ class FlujoSolicitud {
         return { campos };
     }
 
-    _otroTema({ ia, mensaje }) {
+    _otroTema({ ia, mensaje, paso }) {
+        // Un lugar suelto ("candelaria") es una respuesta, aunque la IA crea que es una consulta.
+        if (['ubicacion', 'confirmar_direccion'].includes(paso) && !esPregunta(mensaje) && mensaje.trim().split(/\s+/).length <= 4) return false;
         return Boolean(ia) && (['consulta_informativa', 'consultar_estado', 'pedir_instrucciones', 'pedir_recomendaciones', 'reporta_incidente', 'valorar', 'programar_revision'].includes(ia.intencion)
             || (ia.intencion === 'otro' && esPregunta(mensaje)));
     }
