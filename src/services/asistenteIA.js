@@ -38,7 +38,7 @@ function crearCompletarGroq({ apiKey = process.env.GROQ_API_KEY, modelo = proces
     const groq = new Groq({ apiKey, timeout: TIEMPO_MAXIMO, maxRetries: 0 });
     return async (messages) => {
         const r = await groq.chat.completions.create({
-            model: modelo, messages, temperature: 0, max_completion_tokens: 700, response_format: { type: 'json_object' },
+            model: modelo, messages, temperature: 0, max_completion_tokens: 500, response_format: { type: 'json_object' },
             ...(modelo.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
         });
         return r.choices[0]?.message?.content || '';

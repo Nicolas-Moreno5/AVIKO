@@ -38,9 +38,10 @@ const noSabe = (texto) => /\b(no (lo )?se|no sabria|no sabe|ni idea|no (estoy|te
 // 'si', 'no' o null cuando no es una respuesta clara
 function siNo(texto) {
     const t = normalizar(texto).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-    if (noSabe(t)) return null;
+    if (noSabe(t) || /^no (entiendo|entendi|comprendo|hay problema|tengo problema|hay inconveniente)\b/.test(t)) return null;
+    if (/^(si|claro|bueno|ok|listo) (que )?no\b/.test(t)) return /^(si|listo) no\b/.test(t) ? null : 'no'; // "claro que no"
     if (/^(no|nop|para nada|negativo|ahora no|mejor no|rechazo|incorrecto)\b/.test(t)) return 'no';
-    if (/^(si|sip|claro|dale|ok|okay|listo|correcto|acepto|confirmo|de acuerdo|esta bien|perfecto|por supuesto|bueno|afirmativo|exacto)\b/.test(t)) return 'si';
+    if (/^(si|sip|claro|dale|ok|okay|listo|correcto|acepto|confirmo|de acuerdo|esta bien|perfecto|por supuesto|bueno|afirmativo|exacto|asi es|esa misma|la misma|ahi mismo)\b/.test(t)) return 'si';
     return null;
 }
 

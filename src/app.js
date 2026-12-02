@@ -5,6 +5,7 @@ const path = require('path');
 const pool = require('./config/db'); 
 const { procesarMensajeIA } = require('./controllers/iaController'); 
 require('dotenv').config();
+const { crearControladorChat } = require('./flujos/controladorChat');
 
 const app = express();
 const server = http.createServer(app);
@@ -14,6 +15,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 // Memoria temporal de chats activos: { socketId: { id, nombre, telefono, mensajes: [] } }
 const sesionesActivas = {};
+const flujos = crearControladorChat({ io, sesiones: sesionesActivas }); // Sprints 3 y 5
 
 io.on('connection', (socket) => {
     console.log('🌐 Nueva conexión (ID:', socket.id, ')');
@@ -55,6 +57,7 @@ io.on('connection', (socket) => {
             io.emit('lista_sesiones', sesionesActivas);
             
             socket.emit('registro_exitoso', nombre);
+            await flujos.alIdentificar(socket, datos);
         } catch (error) {
             console.error("❌ Error en BD:", error);
         }
@@ -70,6 +73,7 @@ io.on('connection', (socket) => {
         sesionesActivas[socket.id].mensajes.push({ remitente: 'cliente', texto: msg });
         io.emit('actualizar_chat', { userId: socket.id, sesion: sesionesActivas[socket.id] });
 
+        if (await flujos.interceptar(socket, msg) || !sesionesActivas[socket.id]) return; // lo atendió un flujo nuevo, o el cliente ya se fue
         // Cámbiala por esta línea:
         const respuestaIA = await procesarMensajeIA(sesionesActivas[socket.id].mensajes, sesionesActivas[socket.id].telefono);
         
@@ -77,6 +81,7 @@ io.on('connection', (socket) => {
         sesionesActivas[socket.id].mensajes.push({ remitente: 'bot', texto: respuestaIA });
         socket.emit('bot message', respuestaIA);
         io.emit('actualizar_chat', { userId: socket.id, sesion: sesionesActivas[socket.id] });
+        await flujos.alResponderBot(socket, respuestaIA);
     });
 
     // 3. Respuesta manual del administrador
@@ -86,6 +91,7 @@ io.on('connection', (socket) => {
             sesionesActivas[userId].mensajes.push({ remitente: 'admin', texto: texto });
             io.to(userId).emit('bot message', `👨‍💻 Asesor Humano: ${texto}`);
             io.emit('actualizar_chat', { userId: userId, sesion: sesionesActivas[userId] });
+            flujos.alResponderAsesor(userId, texto);
         }
     });
 
@@ -134,6 +140,7 @@ io.on('connection', (socket) => {
     });
 
     socket.on('disconnect', () => {
+        flujos.alDesconectar(socket);
         if (sesionesActivas[socket.id]) {
             delete sesionesActivas[socket.id];
             io.emit('lista_sesiones', sesionesActivas);
