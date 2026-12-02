@@ -79,6 +79,7 @@ io.on('connection', (socket) => {
         // Cámbiala por esta línea:
         const respuestaIA = await procesarMensajeIA(sesionesActivas[socket.id].mensajes, sesionesActivas[socket.id].telefono);
         
+        if (!sesionesActivas[socket.id]) return; // el cliente cerró el chat mientras el bot respondía
         // Guardamos la respuesta de la IA y avisamos al cliente y al admin
         sesionesActivas[socket.id].mensajes.push({ remitente: 'bot', texto: respuestaIA });
         socket.emit('bot message', respuestaIA);
