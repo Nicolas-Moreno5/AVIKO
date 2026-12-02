@@ -168,6 +168,18 @@ test('CA-0503-1 y 6: si no estaba, al volver; y las repite cuando quiera', async
     assert.match(await (await conServicio('Agendada')).dice('recomendaciones'), /cuando tu servicio finalice/);
 });
 
+test('CA-0503-8 y RN-54: cada envío queda con servicio, fecha y hora', async () => {
+    const u = await recienFinalizado();
+    await u.dice('recomendaciones');
+    const envios = (await m.envioSeguimientoDAO.listar(u.s.id)).filter((x) => x.tipo === POSTERIORES);
+    assert.equal(envios.length, 2);
+    for (const x of envios) {
+        assert.equal(x.servicio_id, u.s.id);
+        assert.match(x.fecha, /^\d{4}-\d\d-\d\d \d\d:\d\d/);
+        assert.match(x.contenido, /Ventilar/);
+    }
+});
+
 test('CA-0503-5 y RN-60: síntomas, sin diagnóstico; crea el incidente y avisa', async () => {
     const u = await recienFinalizado();
     const r = await u.dice('mi hijo tiene mareo y vómito después de la fumigación');

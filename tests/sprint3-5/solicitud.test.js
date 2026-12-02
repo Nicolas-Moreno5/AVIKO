@@ -251,3 +251,15 @@ test('HU 0301: la autorización de datos se guarda una sola vez', async () => {
     assert.ok(await m.clienteDAO.registrarAutorizacion(d));
     assert.equal(await m.clienteDAO.registrarAutorizacion(d), null);
 });
+
+test('CA-0305-5: los datos quedan guardados y otros módulos los pueden consultar', async () => {
+    const c = await m.cliente();
+    const { solicitud } = await m.decidida(c.id);
+    const { servicio } = await m.solicitudService.aceptar(solicitud.id);
+    const s = await m.solicitudDAO.buscarPorId(solicitud.id);
+    assert.deepEqual([s.estado, s.cliente_id, s.ubicacion, s.direccion, s.tipo_inmueble, s.servicio_codigo, s.nivel],
+        ['Procesada', c.id, 'Suba', 'Calle 1 # 2-3', 'Hogar', 'cucarachas', 'Leve']);
+    const delServicio = await m.servicioDAO.deSolicitud(solicitud.id); // lo que leen agendamiento y seguimiento
+    assert.deepEqual([delServicio.id, delServicio.numero, delServicio.direccion, delServicio.servicio_codigo], [servicio.id, s.numero, s.direccion, s.servicio_codigo]);
+    assert.equal((await m.cotizacionDAO.deSolicitud(solicitud.id)).valor_minimo, 90000);
+});
