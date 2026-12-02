@@ -6,6 +6,7 @@ const pool = require('./config/db');
 const { procesarMensajeIA } = require('./controllers/iaController'); 
 require('dotenv').config();
 const { crearControladorChat } = require('./flujos/controladorChat');
+const { montarPanelAsesor } = require('./routes/asesor');
 
 const app = express();
 const server = http.createServer(app);
@@ -16,6 +17,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 // Memoria temporal de chats activos: { socketId: { id, nombre, telefono, mensajes: [] } }
 const sesionesActivas = {};
 const flujos = crearControladorChat({ io, sesiones: sesionesActivas }); // Sprints 3 y 5
+montarPanelAsesor({ app, io, flujos });
 
 io.on('connection', (socket) => {
     console.log('🌐 Nueva conexión (ID:', socket.id, ')');

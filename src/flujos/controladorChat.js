@@ -3,6 +3,7 @@
 const { crearServicios } = require('../services');
 const { normalizar, siNo, recortar } = require('../services/textos');
 const { serviciosPosibles } = require('../services/extractorReglas');
+const { PREVIAS, POSTERIORES } = require('../services/seguimientoService');
 const { FlujoSolicitud } = require('./flujoSolicitud');
 
 const FINALIDAD = 'Gestión de solicitudes, cotizaciones y visitas técnicas (Ley 1581 de 2012)';
@@ -83,6 +84,16 @@ class ControladorChat {
             // Si tiene otra pestaña abierta, la solicitud sigue viva.
             if (e?.clienteId && !this._conectado(e.clienteId)) await this._abandonar(e.clienteId);
         }));
+    }
+
+    // El asesor cambió un servicio: si el cliente está conectado, le llega el mensaje de inmediato (HU 0501 y 0503 CA-1).
+    // Devuelve 'enviado', 'pendiente' (le llegará cuando vuelva) o null si ese estado no manda nada.
+    async alCambiarServicio(servicio) {
+        const tipo = { Agendada: PREVIAS, Finalizada: POSTERIORES }[servicio.estado];
+        if (!tipo) return null;
+        const envio = await this._seguro('seguimiento', () => this.s.seguimientoService.enviarAutomatico(servicio.id, tipo, (texto) => this._entregar(servicio.cliente_id, texto)));
+        if (envio) return 'enviado';
+        return this._conectado(servicio.cliente_id) ? null : 'pendiente'; // conectado y sin envío: ya lo tenía
     }
 
     // ───────────── Decisión ─────────────
@@ -196,8 +207,15 @@ class ControladorChat {
 
     // ───────────── Apoyo ─────────────
     _estado(socket) {
-        if (!this.estado.has(socket.id)) this.estado.set(socket.id, { clienteId: null, telefono: null, conversacionId: null, oferta: null, identificando: null, despues: null });
+        if (!this.estado.has(socket.id)) this.estado.set(socket.id, { socket, clienteId: null, telefono: null, conversacionId: null, oferta: null, identificando: null, despues: null });
         return this.estado.get(socket.id);
+    }
+
+    // Manda el texto a todas las pestañas abiertas del cliente. false si no tiene ninguna.
+    async _entregar(clienteId, texto) {
+        const sockets = [...this.estado.values()].filter((e) => e.clienteId === clienteId).map((e) => e.socket);
+        for (const socket of sockets) await this._responder(socket, texto);
+        return sockets.length > 0;
     }
 
     _conectado(clienteId) {

@@ -52,7 +52,7 @@ class RevisionService {
     async _yaHayRevision(servicioId, cx) {
         const activa = await this.revisionDAO.activaDeServicio(servicioId, cx);
         return new ErrorNegocio('YA_HAY_REVISION', activa
-            ? `Ya tienes una revisión: ${fechaParaCliente(activa.fecha_hora)}. Para cambiarla o cancelarla, habla con un asesor.`
+            ? `Ya tienes una revisión: ${fechaParaCliente(activa.fecha_hora)} Para cambiarla o cancelarla, habla con un asesor.`
             : 'Ya tienes una revisión programada.', { revision: activa }); // RN-68 y RN-70
     }
 

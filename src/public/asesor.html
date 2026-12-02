@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AVIKO · Panel del asesor</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: 'Segoe UI', Arial, sans-serif; background: #f3f5f4; color: #1f2a26; }
+        header { background: #1b4332; color: white; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        h1 { font-size: 1.1rem; margin: 0; }
+        main { max-width: 1200px; margin: 0 auto; padding: 16px; }
+        button { cursor: pointer; border: 1px solid #1b4332; background: white; color: #1b4332; border-radius: 6px; padding: 6px 12px; font: inherit; }
+        button.fuerte { background: #1b4332; color: white; }
+        button:disabled { opacity: .5; cursor: default; }
+        input, select { padding: 7px; border: 1px solid #b7c4bd; border-radius: 6px; font: inherit; }
+        nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+        nav button[aria-selected="true"] { background: #1b4332; color: white; }
+        .ficha { background: white; border: 1px solid #d7dfdb; border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+        .ficha.alerta { border-left: 5px solid #c0392b; }
+        .ficha h3 { margin: 0 0 6px; font-size: 1rem; }
+        .ficha p { margin: 3px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+        .etiqueta { display: inline-block; background: #e3ece7; border-radius: 10px; padding: 1px 9px; font-size: .85rem; margin-right: 5px; }
+        .etiqueta.roja { background: #fbe1de; color: #8f2318; }
+        .tabla { overflow-x: auto; background: white; border: 1px solid #d7dfdb; border-radius: 8px; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e6ebe8; vertical-align: top; overflow-wrap: anywhere; }
+        tr.alerta td { background: #fdeeec; }
+        #mensaje { min-height: 1.4em; margin: 0 0 10px; font-weight: 600; }
+        #mensaje.error, #error-login { color: #a5281b; }
+        #login { max-width: 340px; margin: 60px auto; display: flex; flex-direction: column; gap: 10px; }
+        details { margin-top: 6px; }
+        [hidden] { display: none !important; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>🐜 AVIKO · Panel del asesor</h1>
+    <span id="barra" hidden><span id="conexion"></span> <button id="salir">Salir</button></span>
+</header>
+
+<form id="login" class="ficha">
+    <label for="usuario">Usuario</label><input id="usuario" autocomplete="username" required>
+    <label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="current-password" required>
+    <button class="fuerte">Entrar</button>
+    <div id="error-login" role="alert"></div>
+</form>
+
+<main id="panel" hidden>
+    <nav id="pestanas" role="tablist"></nav>
+    <p id="mensaje" role="status"></p>
+    <section id="contenido"></section>
+</main>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+    // Todo se escribe con textContent: lo que escribe un cliente nunca se ejecuta como código.
+    const $ = (id) => document.getElementById(id);
+    let token = sessionStorage.getItem('asesor_token');
+    let canal = null;
+    let actual = 'notificaciones';
+    let turno = 0;
+
+    function el(etiqueta, props = {}, ...hijos) {
+        const nodo = Object.assign(document.createElement(etiqueta), props);
+        nodo.append(...hijos.filter((h) => h !== null && h !== undefined && h !== false));
+        return nodo;
+    }
+    const linea = (nombre, valor) => (valor || valor === 0 ? el('p', {}, el('b', { textContent: `${nombre}: ` }), String(valor)) : null);
+    const fecha = (f) => {
+        if (!f) return '';
+        const [, a, m, d, h, min] = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)/.exec(f) || [];
+        return a ? `${d}/${m}/${a} ${h % 12 || 12}:${min} ${h < 12 ? 'a. m.' : 'p. m.'}` : f;
+    };
+    const pesos = (n) => `$${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
+
+    async function api(ruta, cuerpo) {
+        const r = await fetch(`/api/asesor${ruta}`, {
+            method: cuerpo === undefined ? 'GET' : 'POST',
+            headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+            body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+        });
+        const datos = await r.json().catch(() => ({}));
+        if (r.status === 401 && ruta !== '/login') cerrarSesion('Tu sesión venció. Entra de nuevo.');
+        if (!r.ok) throw new Error(datos.error || 'Algo falló. Intenta de nuevo.');
+        return datos;
+    }
+
+    function avisar(texto, error = false) {
+        $('mensaje').textContent = texto;
+        $('mensaje').className = error ? 'error' : '';
+    }
+
+    // Botón que hace algo en el servidor y luego recarga la lista.
+    function boton(texto, accion, fuerte = false) {
+        const b = el('button', { type: 'button', textContent: texto, className: fuerte ? 'fuerte' : '' });
+        b.onclick = async () => {
+            b.disabled = true;
+            try {
+                const aviso = await accion();
+                if (aviso !== false) await mostrar(actual, aviso || 'Listo.');
+            } catch (e) { avisar(e.message, true); } finally { b.disabled = false; }
+        };
+        return b;
+    }
+
+    // ───────────── Pestañas ─────────────
+    const TIPOS = {
+        solicitud_procesada: 'Solicitud nueva', prioridad_alta: 'Prioridad alta', protocolo_faltante: 'Protocolo faltante', incidente: 'Incidente',
+        valoracion_baja: 'Valoración baja', revision_programada: 'Revisión programada', contacto_asesor: 'Quiere hablar con un asesor',
+    };
+    const URGENTES = ['prioridad_alta', 'incidente', 'valoracion_baja'];
+
+    const VISTAS = {
+        notificaciones: ['Avisos', '/notificaciones', (n) => el('div', { className: `ficha ${URGENTES.includes(n.tipo) ? 'alerta' : ''}` },
+            el('h3', { textContent: TIPOS[n.tipo] || n.tipo }), el('p', { textContent: n.mensaje }), linea('Fecha', fecha(n.fecha)),
+            el('div', { className: 'acciones' }, boton('Marcar leída', () => api(`/notificaciones/${n.id}/leida`, {}))))],
+        solicitudes: ['Solicitudes', '/solicitudes', fichaSolicitud],
+        servicios: ['Servicios', '/servicios', fichaServicio],
+        incidentes: ['Incidentes', '/incidentes', (i) => el('div', { className: `ficha ${i.estado === 'Registrado' ? 'alerta' : ''}` },
+            el('h3', {}, `${i.cliente} `, el('span', { className: 'etiqueta', textContent: i.estado })), el('p', { textContent: i.descripcion }),
+            linea('Teléfono', i.telefono), linea('Fecha', fecha(i.fecha)), linea('Atendido por', i.atendido_por), linea('Atendido el', fecha(i.fecha_atencion)),
+            i.estado === 'Registrado' && el('div', { className: 'acciones' }, boton('Marcar como atendido', () => api(`/incidentes/${i.id}/atender`, {}), true)))],
+        valoraciones: ['Valoraciones', '/valoraciones', null, (lista) => tabla(['Servicio', 'Cliente', 'Calificación', 'Comentario', 'Fecha', 'Contacto', ''], lista.map((v) => ({
+            alerta: v.alerta && !v.gestionada,
+            celdas: [`${v.numero || ''} ${v.servicio || ''}`, `${v.cliente} · ${v.telefono}`, String(v.calificacion), v.comentario || '', fecha(v.fecha_registro),
+                v.contacto_solicitado ? 'Pidió que lo llamen' : '',
+                v.alerta ? (v.gestionada ? 'Gestionada' : boton('Marcar gestionada', () => api(`/valoraciones/${v.id}/gestionada`, {}))) : ''],
+        })))],
+        revisiones: ['Revisiones', '/revisiones', null, (lista) => tabla(['Servicio', 'Cliente', 'Fecha', 'Dirección', 'Técnico', 'Estado'],
+            lista.map((r) => ({ celdas: [`${r.numero || ''} ${r.servicio || ''}`, `${r.cliente} · ${r.telefono}`, fecha(r.fecha_hora), r.direccion, r.tecnico, r.estado] })))],
+    };
+
+    function tabla(titulos, filas) {
+        return el('div', { className: 'tabla' }, el('table', {},
+            el('thead', {}, el('tr', {}, ...titulos.map((t) => el('th', { textContent: t })))),
+            el('tbody', {}, ...filas.map((f) => el('tr', { className: f.alerta ? 'alerta' : '' }, ...f.celdas.map((c) => el('td', {}, c)))))));
+    }
+
+    function fichaSolicitud(s) {
+        const alta = s.prioridad === 'Alta';
+        const q = s.cotizacion;
+        const decision = s.decision === 'cotizacion' && q ? `Cotización ${pesos(q.valor_minimo)} – ${pesos(q.valor_maximo)} por ${q.unidad}` : `Visita de evaluación (${s.motivo_decision || 'sin motivo'})`;
+        const quien = { cliente: 'Cliente', bot: 'AVIKO', asesor: 'Asesor' };
+        return el('div', { className: `ficha ${alta ? 'alerta' : ''}` },
+            el('h3', {}, `${s.numero} · ${s.cliente} `, el('span', { className: `etiqueta ${alta ? 'roja' : ''}`, textContent: `Prioridad ${s.prioridad}` })),
+            linea('Teléfono', s.telefono), linea('Servicio', s.servicio || 'Evaluación presencial'), ...s.resumen.map((r) => el('p', { textContent: r })),
+            linea('Decisión', decision), linea('Horario que prefiere', s.franja_preferida), linea('Fecha', fecha(s.updated_at)),
+            alta && el('details', {}, el('summary', { textContent: `Ver conversación (${s.historial.length} mensajes)` }),
+                ...s.historial.map((h) => el('p', {}, el('b', { textContent: `${quien[h.rol]} (${fecha(h.fecha)}): ` }), h.contenido))));
+    }
+
+    let tecnicos = [];
+    function formularioVisita(s, textoBoton, enviar) {
+        const cuando = el('input', { type: 'datetime-local', required: true, ariaLabel: 'Fecha y hora' });
+        const direccion = el('input', { value: s.direccion || s.direccion_cliente || '', placeholder: 'Dirección', required: true, ariaLabel: 'Dirección' });
+        const tecnico = el('select', { ariaLabel: 'Técnico' }, el('option', { value: '', textContent: 'Técnico (opcional)' }),
+            ...tecnicos.map((t) => el('option', { value: t.id, textContent: t.nombre, selected: t.id === s.tecnico_id })));
+        const f = el('form', { className: 'acciones' }, cuando, direccion, tecnico, el('button', { className: 'fuerte', textContent: textoBoton }));
+        f.onsubmit = async (ev) => {
+            ev.preventDefault();
+            try {
+                const r = await enviar({ fechaHora: cuando.value.replace('T', ' ').slice(0, 16), direccion: direccion.value, tecnicoId: tecnico.value || null });
+                await mostrar(actual, textoEnvio(r));
+            } catch (e) { avisar(e.message, true); }
+        };
+        return f;
+    }
+
+    const textoEnvio = (r) => `${r.servicio.numero}: ${r.servicio.estado}.${{ enviado: ' El mensaje ya le llegó al cliente.', pendiente: ' El cliente no está conectado: le llegará cuando vuelva.' }[r.envio] || ''}`;
+
+    function fichaServicio(s) {
+        const acciones = el('div', { className: 'acciones' });
+        const extra = el('div');
+        for (const estado of s.transiciones) {
+            acciones.append(boton(`Pasar a ${estado}`, async () => {
+                if (estado === 'Agendada') {
+                    extra.replaceChildren(formularioVisita(s, 'Agendar visita', (v) => api(`/servicios/${s.id}/estado`, { estado, ...v })));
+                    return false;
+                }
+                if (estado === 'Cancelada' && !confirm(`¿Cancelar el servicio ${s.numero}? No se puede deshacer.`)) return false;
+                return textoEnvio(await api(`/servicios/${s.id}/estado`, { estado }));
+            }, estado !== 'Cancelada'));
+        }
+        if (s.estado === 'Agendada') {
+            acciones.append(boton('Cambiar fecha', async () => {
+                extra.replaceChildren(formularioVisita(s, 'Guardar nueva fecha', (v) => api(`/servicios/${s.id}/reprogramar`, v)));
+                return false;
+            }));
+        }
+        if (s.estado !== 'Cancelada') acciones.append(boton(s.requiere_revision ? 'Quitar revisión' : 'Requiere revisión', () => api(`/servicios/${s.id}/requiere-revision`, { requiere: !s.requiere_revision }).then(() => 'Listo.')));
+        acciones.append(boton('Historial', async () => {
+            const h = await api(`/servicios/${s.id}/historial`);
+            extra.replaceChildren(...h.map((x) => el('p', { textContent: `${fecha(x.fecha)} · ${x.estado_anterior || 'Inicio'} → ${x.estado_nuevo} · ${x.actor}${x.nota ? ` · ${x.nota}` : ''}` })));
+            return false;
+        }));
+        return el('div', { className: 'ficha' },
+            el('h3', {}, `${s.numero} · ${s.cliente} `, el('span', { className: 'etiqueta', textContent: s.estado }), s.requiere_revision && el('span', { className: 'etiqueta', textContent: 'Requiere revisión' })),
+            linea('Servicio', s.servicio), linea('Teléfono', s.telefono), linea('Dirección', s.direccion),
+            linea('Visita', s.fecha_visita ? fecha(s.fecha_visita) : s.fecha_visita_texto), linea('Técnico', s.tecnico), acciones, extra);
+    }
+
+    async function mostrar(vista, aviso = '') {
+        actual = vista;
+        const mio = ++turno;
+        for (const b of $('pestanas').children) b.setAttribute('aria-selected', b.dataset.vista === vista);
+        avisar(aviso);
+        const [, ruta, ficha, deLista] = VISTAS[vista];
+        try {
+            if (vista === 'servicios' && !tecnicos.length) tecnicos = await api('/tecnicos');
+            const lista = await api(ruta);
+            if (mio !== turno) return; // ya cambió de pestaña
+            $('contenido').replaceChildren(...(!lista.length ? [el('p', { textContent: 'No hay nada por ahora.' })] : deLista ? [deLista(lista)] : lista.map(ficha)));
+            if (vista === 'notificaciones') contar(lista.length);
+        } catch (e) { if (mio === turno) avisar(e.message, true); }
+    }
+
+    function contar(n) {
+        $('pestanas').querySelector('[data-vista="notificaciones"]').textContent = n ? `Avisos (${n})` : 'Avisos';
+    }
+
+    // ───────────── Sesión ─────────────
+    function abrirPanel() {
+        $('login').hidden = true;
+        $('panel').hidden = $('barra').hidden = false;
+        $('pestanas').replaceChildren(...Object.entries(VISTAS).map(([id, [nombre]]) => {
+            const b = el('button', { type: 'button', textContent: nombre, onclick: () => mostrar(id) });
+            b.dataset.vista = id;
+            b.setAttribute('role', 'tab');
+            return b;
+        }));
+        canal = io('/asesor', { auth: { token }, forceNew: true });
+        canal.on('connect', () => { $('conexion').textContent = '● En línea'; });
+        canal.on('disconnect', () => { $('conexion').textContent = '○ Sin conexión'; });
+        canal.on('connect_error', (e) => { if (e.message === 'no autorizado') cerrarSesion('Tu sesión venció. Entra de nuevo.'); });
+        canal.on('notificacion', async (n) => {
+            if (actual === 'notificaciones') return mostrar(actual, `Nuevo aviso: ${TIPOS[n.tipo] || n.tipo}`);
+            avisar(`Nuevo aviso: ${TIPOS[n.tipo] || n.tipo}. ${n.mensaje}`);
+            return contar((await api('/notificaciones').catch(() => [])).length);
+        });
+        mostrar('notificaciones');
+    }
+
+    function cerrarSesion(texto = '') {
+        token = null;
+        sessionStorage.removeItem('asesor_token');
+        if (canal) canal.disconnect();
+        canal = null;
+        $('contenido').replaceChildren();
+        $('panel').hidden = $('barra').hidden = true;
+        $('login').hidden = false;
+        $('error-login').textContent = texto;
+    }
+
+    $('login').onsubmit = async (ev) => {
+        ev.preventDefault();
+        $('error-login').textContent = '';
+        try {
+            ({ token } = await api('/login', { usuario: $('usuario').value, clave: $('clave').value }));
+            sessionStorage.setItem('asesor_token', token);
+            $('clave').value = '';
+            abrirPanel();
+        } catch (e) { $('error-login').textContent = e.message; }
+    };
+    $('salir').onclick = () => cerrarSesion();
+    if (token) abrirPanel();
+</script>
+</body>
+</html>

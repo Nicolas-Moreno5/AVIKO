@@ -44,7 +44,7 @@ class SeguimientoService {
         const base = oficial || await this.protocoloDAO.indicacionGeneral(INDICACION[tipo], cx);
         if (!base) throw new ErrorNegocio('SIN_INDICACIONES', 'No hay indicaciones registradas.');
         const encabezado = tipo === PREVIAS
-            ? `${servicio.ciclo_visita > 1 ? 'Tu visita cambió de fecha. Las instrucciones se mantienen.\n' : ''}Visita de ${servicio.servicio}: ${fechaVisita(servicio)}.\nAntes de la visita:`
+            ? `${servicio.ciclo_visita > 1 ? 'Tu visita cambió de fecha. Las instrucciones se mantienen.\n' : ''}Visita de ${servicio.servicio}: ${fechaVisita(servicio)}\nAntes de la visita:`
             : `Tu servicio de ${servicio.servicio} finalizó. Recomendaciones:`;
         return { contenido: `${encabezado}\n${numerada(enPasos(base))}`, respaldo: !oficial };
     }
