@@ -43,6 +43,7 @@ function crearServicios({ pool = require('../config/db'), completar, reloj } = {
     p.incidenteService = new IncidenteService(p);
     p.revisionService = new RevisionService(p);
     p.asistenteIA = new AsistenteIA(p);
+    require('./disponibilidad').conectarDisponibilidad(p); // Sprint 4, HU 0401
     return p;
 }
 
