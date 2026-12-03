@@ -6,6 +6,7 @@ const { serviciosPosibles } = require('../services/extractorReglas');
 const { PREVIAS, POSTERIORES } = require('../services/seguimientoService');
 const { FlujoSolicitud } = require('./flujoSolicitud');
 const { FlujoSeguimiento, intencionClara } = require('./flujoSeguimiento');
+const { FlujoDisponibilidad } = require('./flujoDisponibilidad');
 
 const FINALIDAD = 'Gestión de solicitudes, cotizaciones y visitas técnicas (Ley 1581 de 2012)';
 
@@ -25,6 +26,7 @@ class ControladorChat {
         Object.assign(this, { io, sesiones, s: servicios });
         this.solicitudes = new FlujoSolicitud(servicios);
         this.seguimiento = new FlujoSeguimiento(servicios);
+        this.disponibilidad = new FlujoDisponibilidad({ ...servicios, seguimientoCerrar: (e) => this.seguimiento.cerrar(e), preguntaDeSolicitud: (s) => this.solicitudes.preguntaActual(s) });
         this.estado = new Map(); // socket.id -> datos de esta conexión
         this.colas = new Map(); // un mensaje a la vez por cliente
     }
@@ -61,6 +63,7 @@ class ControladorChat {
             e.ultimaVisita = e.telefono ? (await this.s.agendaDAO.ultimaVisitaDe(e.telefono))?.id ?? 0 : null;
             return false;
         }));
+        if (atendido === undefined) return await this._seguro('disponibilidad', () => this._sinBase(socket, mensaje)) === true; // HU 0401 CA-13
         return atendido === true;
     }
 
@@ -165,6 +168,9 @@ class ControladorChat {
         const t = normalizar(mensaje);
         const urgente = await this._seguro('incidente', () => this.seguimiento.esIncidente(mensaje, { soloClaros: Boolean(actual) }));
         if (urgente) return this._incidente(e, mensaje, actual);
+        const disp = await this._seguro('disponibilidad', () => this.disponibilidad.atender(e, mensaje, actual)); // HU 0401
+        if (disp?.cotizar) return this._pedirServicio(e, disp.cotizar, await this.s.asistenteIA.extraer(disp.cotizar));
+        if (disp?.texto) return { texto: disp.texto, solicitudId: actual?.id };
         if (actual) return this._enSolicitud(e, actual, mensaje);
         if (e.oferta) {
             const r = await this._responderOferta(e, mensaje, t);
@@ -401,6 +407,13 @@ class ControladorChat {
         }
     }
 }
+
+// Si la base de datos falla, una consulta de horarios recibe un aviso claro en vez de horarios sin revisar (HU 0401 CA-13).
+ControladorChat.prototype._sinBase = async function sinBase(socket, mensaje) {
+    const texto = this.disponibilidad.sinBase(this.estado.get(socket.id), mensaje);
+    if (texto) await this._responder(socket, texto);
+    return Boolean(texto);
+};
 
 const crearControladorChat = (opciones) => new ControladorChat(opciones);
 

@@ -335,5 +335,6 @@ test('CA-0505-7 y RN-66: no finalizado, no requiere o ajeno', async () => {
 test('CA-0505-8: sin horarios, busca otra semana; si no hay ninguna, lo dice', async () => {
     const s = await m.servicioEn('Finalizada', roedores);
     await m.pool.query("UPDATE tecnicos SET disponibilidad = 'según agenda'");
+    await m.pool.query('DELETE FROM tecnico_horario'); // HU 0401: el horario ahora sale de esta tabla
     assert.deepEqual(await m.revisionService.opciones(s.id, s.cliente_id), { horarios: [], semana: null, pedida: 0 });
 });

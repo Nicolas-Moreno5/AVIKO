@@ -1,4 +1,6 @@
 // TODO Sprint 4: reemplazar por HU 0401. El resto del código solo usa obtenerHorariosLibres y estaLibre.
+// HECHO (Sprint 4): obtenerHorariosLibres y estaLibre usan la agenda real de la HU 0401. El cálculo de abajo queda solo
+// de respaldo, para una base donde todavía no se ha corrido la migración 003.
 const { normalizar } = require('./textos');
 const { DIAS, MERIDIANO, ahoraBogota, sumarDias, diaSemana, minutosDe, conHora, esFechaHora, aMinutos, leerFechaLibre } = require('./fechas');
 
@@ -42,6 +44,12 @@ function mismoTecnico(escrito, tecnico) {
 }
 
 function crearDisponibilidadService({ agendaDAO, reloj = ahoraBogota }) {
+    let agenda = null;
+    async function agendaReal(cx) {
+        if (!agenda && agendaDAO.pool) agenda = require('./disponibilidad').crearAgenda({ pool: agendaDAO.pool, reloj });
+        return agenda && await agenda.agendaTecnicaDAO.existe(cx) ? agenda.franjaService : null;
+    }
+
     async function cargar(cx) {
         const [tecnicos, visitas, exactas] = [await agendaDAO.tecnicos(cx), await agendaDAO.visitasVigentes(cx), await agendaDAO.ocupacionExacta(cx)];
         const ocupado = new Map(tecnicos.map((t) => [t.id, []]));
@@ -65,6 +73,8 @@ function crearDisponibilidadService({ agendaDAO, reloj = ahoraBogota }) {
 
     // Franjas libres de 1 hora entre dos días 'YYYY-MM-DD' (incluidos).
     async function obtenerHorariosLibres(desde, hasta) {
+        const real = await agendaReal();
+        if (real) return real.libresPorTecnico(desde.slice(0, 10), hasta.slice(0, 10));
         const tecnicos = await cargar();
         const ahora = reloj();
         const horarios = [];
@@ -79,6 +89,8 @@ function crearDisponibilidadService({ agendaDAO, reloj = ahoraBogota }) {
 
     async function estaLibre(tecnicoId, fechaHora, cx) {
         if (!esFechaHora(fechaHora)) return false;
+        const real = await agendaReal(cx);
+        if (real) return real.tecnicoLibre(tecnicoId, fechaHora, cx);
         const tecnico = (await cargar(cx)).find((t) => t.id === tecnicoId);
         return Boolean(tecnico) && libre(tecnico, fechaHora, reloj());
     }
