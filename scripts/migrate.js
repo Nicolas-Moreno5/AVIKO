@@ -19,6 +19,7 @@ async function migrar(cliente) {
             throw error;
         }
     }
+    await require('./sembrarAgenda').sembrarAgenda(cliente); // HU 0401: técnicos, horarios y festivos
     return archivos;
 }
 

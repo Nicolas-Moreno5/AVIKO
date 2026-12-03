@@ -6,6 +6,7 @@
   "scripts": {
     "migrate": "node scripts/migrate.js",
     "test:sprint3-5": "node --test --test-concurrency=1 \"tests/sprint3-5/*.test.js\"",
+    "test:disponibilidad": "node --test --test-concurrency=1 \"tests/disponibilidad/*.test.js\"",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "repository": {
